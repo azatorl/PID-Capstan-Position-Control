@@ -64,9 +64,9 @@ Step response from 0° to 25°, measured on the hardware:
 
 - **P control** stops about 3.9° short: near the target the command becomes too small to overcome static friction (deadzone ≈ ±39 PWM).
 - **Adding integral action** removes this error.
-![Measured angle and PWM](images/step_response_comparison.png)
-
 - **After real-time tuning**, the final gains **Kp = 34, Ki = 8, Kd = 1.2** move the arm from 5° to 25° in **1.20 s** with 0.4 % overshoot.
+
+![Measured angle and PWM](images/step_response_comparison.png)
 
 | Final PID, both directions | Final PID, two-stage test |
 |---|---|
