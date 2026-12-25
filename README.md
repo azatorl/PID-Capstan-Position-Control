@@ -4,7 +4,9 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 
 > MEE427 PID Control course project · 2026–2027 Fall
 
-![Measured step response](images/step_response_comparison.png)
+<p align="center">
+  <img src="images/capstan_drive.jpg" alt="3D-printed capstan drive with the gearmotor and potentiometer" width="520">
+</p>
 
 ## Highlights
 
@@ -19,6 +21,11 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 
 ## Hardware
 
+| Test setup | Controller board |
+|---|---|
+| <img src="images/test_setup.jpg" alt="Test setup with the motor driver and Arduino UART bridge" width="420"> | <img src="images/controller_board.jpg" alt="PIC16F877A controller board and motor driver" width="340"> |
+
+
 | Part | Role |
 |---|---|
 | PIC16F877A @ 20 MHz | Controller (ADC, PWM, UART) |
@@ -31,6 +38,8 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 **Signal flow:** PC ⇄ Arduino Uno (USB, 115200) ⇄ PIC16F877A (UART, 9600) → motor driver (PWM on CCP1, direction on RD0) → gearmotor → capstan → potentiometer → PIC ADC
 
 ## Results
+
+![Measured step response](images/step_response_comparison.png)
 
 Step response from 0° to 25°, measured on the hardware:
 
@@ -104,7 +113,7 @@ time_ms,reference,adc,angle,error,pwm,mode
 │   ├── inventor/        Autodesk Inventor parts (.ipt) and assembly (.iam)
 │   └── stl/             Print-ready STL files
 ├── docs/                Project report (PDF)
-└── images/              Test plots
+└── images/              Photos and test plots
 ```
 
 ## How to run
