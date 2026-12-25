@@ -10,7 +10,7 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 
 ![3D model of the capstan drive following a measured PID step](images/capstan_3d_animation.gif)
 
-*The CAD assembly rendered in 3D. The drum follows the angle logged on the real hardware (PID, 0° → 25°), and the drive shaft turns about 6× faster the other way. The cable is not part of the CAD model.*
+*The CAD assembly rendered in 3D. The drum follows the angle logged on the real hardware (PID, 0° → 25°). The cable is added from the measured groove and rim geometry: four wraps sit in the shaft grooves (5.63 mm pitch), and the shaft turns about 10× faster than the drum, in the opposite direction.*
 
 ## Highlights
 

@@ -3,8 +3,9 @@
 
 The geometry is the CAD assembly (cad/stl/capstan_assembly.stl). The drum
 turns by the measured output angle from data/closed_loop/PID.txt, and the
-drive shaft turns the opposite way, about 6 times faster (drum rim radius
-120 mm / shaft radius 20 mm). The cable is not in the CAD model.
+drive shaft turns the opposite way, about 10 times faster (rope radius on
+the drum / rope radius in the shaft grooves). The cable is not in the CAD
+model, so it is added here from the measured groove and rim geometry.
 
 Usage:
     gcc -O3 -march=native -ffast-math -o analysis/render_capstan analysis/render_capstan.c -lm
@@ -33,7 +34,7 @@ OUT_GIF = ROOT / "images" / "capstan_3d_animation.gif"
 W, H, FPS = 960, 540, 30
 VW = 600                      # width of the 3D view
 T_PRE, T_LOG, T_POST = 0.6, 6.0, 1.4
-RATIO = 120.0 / 20.0          # drum rim radius / drive shaft radius
+RATIO = (120.0 + 2.4) / (10.0 + 2.4)  # rope radius on drum / in shaft grooves
 DRUM_AXIS = np.array([-141.2, 68.0])
 TARGET = 25.0
 INK, INK2, GRID = (0.10, 0.10, 0.10), (0.40, 0.40, 0.40), (0.88, 0.88, 0.88)
@@ -68,6 +69,85 @@ def export_mesh(path):
         rec = np.zeros(len(tris), dtype=[("v", "<f4", 9), ("m", "u1", 4)])
         rec["v"], rec["m"] = tris, meta
         f.write(rec.tobytes())
+
+
+# --- cable -----------------------------------------------------------------
+# Measured from the CAD model: drum rim radius 120 mm over x = -40..20 and
+# angles -139.5..-20 deg (0 deg = +y, -90 deg points at the shaft); drive shaft
+# grooves with 10 mm root radius, 15 mm outer radius and a 5.63 mm pitch.
+DRUM_YZ = np.array([-141.2, 68.0])
+SHAFT_YZ = np.array([-141.2, -67.9])
+ROPE_R = 2.4
+R_DRUM = 120.0 + ROPE_R            # rope centre on the drum rim
+R_SHAFT = 10.0 + ROPE_R            # rope centre in the shaft grooves
+PITCH, TURNS = 5.63, 4
+GROOVE_X0 = -12.52                  # groove root: x + PITCH*phi/2pi = GROOVE_X0 (shaft at rest)
+END_A, END_B = -132.0, -27.0        # rope ends fixed on the drum (deg, at rest)
+WHITE, RED = (242, 242, 240), (200, 50, 45)
+
+
+def cable_path(theta, rho):
+    """Cable centre line for drum rotation theta and shaft rotation rho (deg).
+
+    The wraps stay in the shaft grooves, so they shift along the shaft as it
+    turns; the rope ends stay where they are fixed on the drum.
+    """
+    def helix_x(phi_deg):
+        return GROOVE_X0 - PITCH * np.radians(phi_deg - rho) / (2 * np.pi)
+
+    x1, x1_rest = helix_x(90.0), GROOVE_X0 - PITCH * 0.25
+    x2, x2_rest = x1 + TURNS * PITCH, x1_rest + TURNS * PITCH
+    pts = []
+    a = np.linspace(END_A + theta, -90.0, 60)
+    xs = np.linspace(x1_rest, x1, len(a))
+    pts += [(x, DRUM_YZ[0] + R_DRUM * np.cos(np.radians(t)), DRUM_YZ[1] + R_DRUM * np.sin(np.radians(t)))
+            for x, t in zip(xs, a)]
+    phi = np.linspace(90.0, 90.0 - 360.0 * TURNS, 48 * TURNS + 1)
+    pts += [(helix_x(t), SHAFT_YZ[0] + R_SHAFT * np.cos(np.radians(t)),
+             SHAFT_YZ[1] + R_SHAFT * np.sin(np.radians(t))) for t in phi]
+    a = np.linspace(-90.0, END_B + theta, 60)
+    xs = np.linspace(x2, x2_rest, len(a))
+    pts += [(x, DRUM_YZ[0] + R_DRUM * np.cos(np.radians(t)), DRUM_YZ[1] + R_DRUM * np.sin(np.radians(t)))
+            for x, t in zip(xs, a)]
+    return np.array(pts, dtype=np.float64)
+
+
+def cable_triangles(theta, sides=10):
+    """Tube around the cable path; the red flecks move with the cable feed."""
+    p = cable_path(theta, -RATIO * theta)
+    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    keep = np.r_[True, seg > 1e-6]
+    p = p[keep]
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    s = s - R_DRUM * np.radians(theta)     # rope moves as the drum turns
+    tan = np.gradient(p, axis=0)
+    tan /= np.linalg.norm(tan, axis=1, keepdims=True)
+    nrm = np.cross(tan[0], [1.0, 0, 0])
+    if np.linalg.norm(nrm) < 1e-3:
+        nrm = np.cross(tan[0], [0, 1.0, 0])
+    nrm /= np.linalg.norm(nrm)
+    rings = []
+    for k in range(len(p)):                # parallel transport frame
+        nrm = nrm - tan[k] * np.dot(nrm, tan[k])
+        nrm /= np.linalg.norm(nrm)
+        b = np.cross(tan[k], nrm)
+        ang = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+        rings.append(p[k] + ROPE_R * (np.outer(np.cos(ang), nrm) + np.outer(np.sin(ang), b)))
+    rings = np.array(rings)
+    tris, cols = [], []
+    for k in range(len(p) - 1):
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            a, b_, c, d = rings[k, j], rings[k, j2], rings[k + 1, j2], rings[k + 1, j]
+            # braided look: diagonal red flecks that travel along the rope
+            u = (s[k] + 1.2 * j) % 7.0
+            col = RED if u < 1.4 else WHITE
+            tris += [np.r_[a, b_, c], np.r_[a, c, d]]
+            cols += [col, col]
+    rec = np.zeros(len(tris), dtype=[("v", "<f4", 9), ("m", "u1", 4)])
+    rec["v"] = np.array(tris)
+    rec["m"] = np.array([(0, *c) for c in cols], np.uint8)
+    return rec
 
 
 def load_log():
@@ -146,22 +226,28 @@ def main():
     export_mesh(tmp / "mesh.bin")
 
     rows, logs = [], []
-    target = np.array([-40.0, -122.0, 40.0])
-    base = np.array([-400.0, -260.0, 260.0]) - target
+    target = np.array([-38.0, -85.0, 10.0])
+    dist, elev = 505.0, math.radians(28)
     for i in range(n):
         t = i / FPS
         t_log = min(max(t - T_PRE, 0.0), T_LOG)
         ang = float(np.interp(t_log, tt, yy))
-        yaw = math.radians(-14 + 28 * t / (n / FPS))  # slow orbit about the vertical axis
-        c, s = math.cos(yaw), math.sin(yaw)
-        off = np.array([c * base[0] + s * base[2], base[1], -s * base[0] + c * base[2]]) * 1.08
-        eye = target + off
-        rows.append(f"{ang:.4f} {-RATIO * ang:.4f} {eye[0]:.3f} {eye[1]:.3f} {eye[2]:.3f}")
+        yaw = math.radians(205 + 40 * t / (n / FPS))  # slow orbit; keeps the cable in view
+        eye = target + dist * np.array([-math.cos(elev) * math.cos(yaw), -math.sin(elev),
+                                        math.cos(elev) * math.sin(yaw)])
+        rows.append(f"{ang:.4f} {-RATIO * ang:.4f} {eye[0]:.3f} {eye[1]:.3f} {eye[2]:.3f} "
+                    f"{target[0]:.3f} {target[1]:.3f} {target[2]:.3f}")
         logs.append((t_log, ang))
     (tmp / "frames.txt").write_text("\n".join(rows) + "\n")
+    with open(tmp / "cable.bin", "wb") as f:
+        for t_log, ang in logs:
+            rec = cable_triangles(ang)
+            f.write(struct.pack("i", len(rec)))
+            f.write(rec.tobytes())
 
     ren = subprocess.Popen([str(RENDER), str(tmp / "mesh.bin"), str(VW), str(H),
-                            str(tmp / "frames.txt")], stdout=subprocess.PIPE)
+                            str(tmp / "frames.txt"), str(tmp / "cable.bin")],
+                           stdout=subprocess.PIPE)
     out_tmp = OUT_MP4.with_name("_tmp_3d.mp4")
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -178,7 +264,7 @@ def main():
     out_tmp.replace(OUT_MP4)
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(OUT_MP4), "-vf",
-         "fps=15,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];"
+         "fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];"
          "[b][p]paletteuse=dither=bayer:bayer_scale=4", str(OUT_GIF)], check=True)
     print(f"Saved {OUT_MP4.relative_to(ROOT)} and {OUT_GIF.relative_to(ROOT)}")
 
