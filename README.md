@@ -95,8 +95,8 @@ time_ms,reference,adc,angle,error,pwm,mode
 │   ├── pic16f877a/      main.c (CCS C, PCM 5.015) + prebuilt main.hex
 │   └── uart_bridge/     Arduino Uno serial bridge (AltSoftSerial)
 ├── matlab/
-│   ├── hizli_ciz.m      Paste a serial log from the clipboard → plot + simulate
-│   └── plot_q10_all.m   Plot the P / PI / PID logs against both models
+│   ├── live_log_plot.m     Paste a serial log from the clipboard → plot + simulate
+│   └── plot_step_tests.m   Plot the P / PI / PID logs against both models
 ├── data/
 │   ├── closed_loop/     P, PI and PID step-test logs (0° → 25°)
 │   └── open_loop/       Open-loop tests used for system identification
@@ -112,11 +112,27 @@ time_ms,reference,adc,angle,error,pwm,mode
 1. **Firmware:** open `firmware/pic16f877a/main.c` in CCS C (PCM) and build, or flash `main.hex` directly with a PICkit.
 2. **Bridge:** upload `firmware/uart_bridge/uart_bridge.ino` to an Arduino Uno. The [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial) library is required. Connect PIC TX (RC6) to D8 and PIC RX (RC7) to D9.
 3. **Test:** open the serial monitor at 115200 baud, then send `MODE=PID`, `REF=25`, `START`.
-4. **Plots:** run `matlab/plot_q10_all.m` to reproduce the comparison figures from `data/closed_loop/`.
+4. **Plots:** run `matlab/plot_step_tests.m` to reproduce the comparison figures from `data/closed_loop/`.
 
-## Notes on the CAD files
+## CAD parts
 
-The Inventor assembly `Pid_son.iam` refers to two vendor models that are not included here, because they belong to their makers: the 37D gearmotor STEP model (available from [Pololu](https://www.pololu.com)) and a potentiometer STEP model. Download them and place them in `cad/inventor/` to open the full assembly. The STL files can be printed without them.
+All parts were designed in Autodesk Inventor and 3D-printed. Each part has a native `.ipt` file in `cad/inventor/` and a print-ready `.stl` file in `cad/stl/`.
+
+| Part | Description |
+|---|---|
+| `capstan_drum` | Output drum (sector) driven by the cable; carries the potentiometer |
+| `drive_shaft` | Grooved capstan shaft on the motor side |
+| `base_housing` | Base housing |
+| `support_frame` | Main support frame |
+| `frame_plate` | Flat frame plate |
+| `pivot_arm` | Arm with the bearing boss |
+| `brace_arm` | Stiffening brace arm |
+| `knurled_nut` | Knurled nut |
+| `capstan_assembly` | Full assembly (`.iam` / single `.stl` for viewing) |
+
+`cad/inventor/early_concept/` holds an earlier design concept.
+
+**Opening the assembly:** the part files were renamed for this repository, and the motor and potentiometer models are not included because they belong to their makers. Inventor will ask to resolve the missing links when `capstan_assembly.iam` is opened. Point it to the renamed parts, and download the 37D gearmotor STEP model from [Pololu](https://www.pololu.com) and a potentiometer model. The STL files can be printed without any of this.
 
 ---
 
