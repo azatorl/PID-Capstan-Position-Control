@@ -1,0 +1,26 @@
+# CCS C compiler build outputs (main.hex is kept on purpose)
+*.cof
+*.err
+*.lst
+*.sym
+*.esym
+*.xsym
+*.STA
+*.tre
+*.ccspjt
+__history/
+
+# Autodesk Inventor backups and lock files
+OldVersions/
+*.lck
+*.ipj.bak
+
+# MATLAB
+*.asv
+*.mex*
+log_*.txt
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

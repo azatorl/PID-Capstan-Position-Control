@@ -1,0 +1,127 @@
+# Capstan Drive Closed-Loop Position Control (P / PI / PID)
+
+Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A** microcontroller, a 37D 131:1 DC gearmotor and a potentiometer for position feedback. The project covers the full loop: mechanical design, manual system identification, controller design in simulation, and real-time tuning on hardware.
+
+> MEE427 PID Control course project · 2026–2027 Fall
+
+![Measured step response](images/step_response_comparison.png)
+
+## Highlights
+
+- **Custom 3D-printed capstan drive** designed in Autodesk Inventor (STL files included)
+- **Discrete PID in firmware** running at a fixed 50 ms period (Timer1 interrupt), with
+  - derivative on measurement plus a low-pass filter (no derivative kick on setpoint steps)
+  - integrator clamping (anti-windup) and ±450 PWM output saturation
+  - ±0.5° software deadband to stop chattering from ADC noise
+  - mechanical end-stop protection in both directions
+- **Live tuning over UART**: change mode and gains while the system runs, with every sample logged as CSV
+- **Model vs. hardware comparison** in MATLAB: an updated model with a friction deadzone cut the simulation error (RMSE) from **1.6–3.8°** to **0.27–0.33°**
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| PIC16F877A @ 20 MHz | Controller (ADC, PWM, UART) |
+| 37D 131:1 DC gearmotor with encoder | Actuator |
+| Robosema HP V3 motor driver | PWM / direction driver |
+| B10K potentiometer | Output angle sensor (AN0) |
+| Arduino Uno | UART bridge to the PC (9600 → 115200 baud) |
+| 3D-printed capstan stage | Mechanical transmission |
+
+**Signal flow:** PC ⇄ Arduino Uno (USB, 115200) ⇄ PIC16F877A (UART, 9600) → motor driver (PWM on CCP1, direction on RD0) → gearmotor → capstan → potentiometer → PIC ADC
+
+## Results
+
+Step response from 0° to 25°, measured on the hardware:
+
+| Controller | Gains (Kp / Ki / Kd) | Rise time | Settling time | Overshoot | Steady-state error |
+|---|---|---|---|---|---|
+| P | 12 / 0 / 0 | 2.35 s | 4.35 s | 0.0 % | 3.87° |
+| PI | 12 / 4 / 0 | 1.80 s | 2.50 s | 0.4 % | 0.16° |
+| PID | 16 / 4 / 0.8 | 1.60 s | 2.20 s | 0.4 % | 0.35° |
+
+- **P control** stops about 3.9° short: near the target the command becomes too small to overcome static friction (deadzone ≈ ±39 PWM).
+- **Adding integral action** removes this error.
+- **After real-time tuning**, the final gains **Kp = 34, Ki = 8, Kd = 1.2** move the arm from 5° to 25° in **1.20 s** with 0.4 % overshoot.
+
+| Final PID, both directions | Final PID, two-stage test |
+|---|---|
+| ![Bidirectional](images/bidirectional_PID_final.png) | ![Final PID](images/two_stage_PID_final_a.png) |
+
+The full analysis, including model identification, the tuning steps and the effect of the stored integral, is in the [project report](docs/MEE427_PID_Report.pdf).
+
+## Controller
+
+With θ = (ADC − 557) · 36.6 / 125 (average of 8 samples) and eₖ = r − θₖ:
+
+```
+Dₖ = 0.7·Dₖ₋₁ + 0.3·[−(θₖ − θₖ₋₁) / Ts]
+Iₖ = sat±450( Iₖ₋₁ + Ki·eₖ·Ts )
+uₖ = sat±450( Kp·eₖ + Iₖ + Kd·Dₖ )        Ts = 50 ms
+```
+
+If |eₖ| < 0.5°, then uₖ = 0 and the integrator is held.
+
+Plant model used for design: `G(s) = K / [s(τs + 1)]`
+
+| Model | K | τ (s) | Extra effects |
+|---|---|---|---|
+| Ideal (identified from step tests) | 4.131 | 0.0596 | PWM limit |
+| Updated | 5.216 | 0.0912 | PWM limit, ±39 PWM friction deadzone, ±0.5° deadband |
+
+## Serial commands
+
+Send over the serial monitor (115200 baud through the Arduino bridge), one per line:
+
+| Command | Action |
+|---|---|
+| `MODE=P` / `MODE=PI` / `MODE=PID` | Select controller |
+| `REF=25` | Setpoint in degrees (0–36.6) |
+| `KP=16`, `KI=4`, `KD=0.8` | Set gains |
+| `START` / `STOP` | Start or stop the closed loop |
+| `STATUS` | Print current state |
+| `F` / `B`, `JOG=200` | Manual jog (only when stopped) |
+
+While running, the PIC prints one CSV row every 50 ms:
+
+```
+time_ms,reference,adc,angle,error,pwm,mode
+```
+
+## Repository structure
+
+```
+├── firmware/
+│   ├── pic16f877a/      main.c (CCS C, PCM 5.015) + prebuilt main.hex
+│   └── uart_bridge/     Arduino Uno serial bridge (AltSoftSerial)
+├── matlab/
+│   ├── hizli_ciz.m      Paste a serial log from the clipboard → plot + simulate
+│   └── plot_q10_all.m   Plot the P / PI / PID logs against both models
+├── data/
+│   ├── closed_loop/     P, PI and PID step-test logs (0° → 25°)
+│   └── open_loop/       Open-loop tests used for system identification
+├── cad/
+│   ├── inventor/        Autodesk Inventor parts (.ipt) and assembly (.iam)
+│   └── stl/             Print-ready STL files
+├── docs/                Project report (PDF)
+└── images/              Test plots
+```
+
+## How to run
+
+1. **Firmware:** open `firmware/pic16f877a/main.c` in CCS C (PCM) and build, or flash `main.hex` directly with a PICkit.
+2. **Bridge:** upload `firmware/uart_bridge/uart_bridge.ino` to an Arduino Uno. The [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial) library is required. Connect PIC TX (RC6) to D8 and PIC RX (RC7) to D9.
+3. **Test:** open the serial monitor at 115200 baud, then send `MODE=PID`, `REF=25`, `START`.
+4. **Plots:** run `matlab/plot_q10_all.m` to reproduce the comparison figures from `data/closed_loop/`.
+
+## Notes on the CAD files
+
+The Inventor assembly `Pid_son.iam` refers to two vendor models that are not included here, because they belong to their makers: the 37D gearmotor STEP model (available from [Pololu](https://www.pololu.com)) and a potentiometer STEP model. Download them and place them in `cad/inventor/` to open the full assembly. The STL files can be printed without them.
+
+---
+
+## Türkçe özet
+
+Bu projede 3D yazıcıyla basılmış bir **capstan mekanizmasının** açısını **PIC16F877A** ile kapalı çevrimde kontrol ettim. Mekanik tasarım Autodesk Inventor'da yapıldı. Motor modeli adım cevabı deneyleriyle elle çıkarıldı. P, PI ve PID kontrolcüler önce MATLAB'da simüle edildi, sonra donanım üzerinde UART üzerinden canlı olarak ayarlandı.
+
+Son PID kazançlarıyla (Kp = 34, Ki = 8, Kd = 1.2) kol 5°'den 25°'ye **1.20 saniyede** ulaşıyor ve aşım %0.4'te kalıyor. Sürtünme ölü bölgesini içeren güncellenmiş model, gerçek ölçümlerle 0.3° civarında hata ile örtüşüyor.
