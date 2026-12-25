@@ -35,7 +35,18 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 | Arduino Uno | UART bridge to the PC (9600 → 115200 baud) |
 | 3D-printed capstan stage | Mechanical transmission |
 
-**Signal flow:** PC ⇄ Arduino Uno (USB, 115200) ⇄ PIC16F877A (UART, 9600) → motor driver (PWM on CCP1, direction on RD0) → gearmotor → capstan → potentiometer → PIC ADC
+### Wiring
+
+![Wiring diagram](images/wiring_diagram.png)
+
+| From | To | Signal |
+|---|---|---|
+| PIC RC2 / CCP1 (pin 17) | Driver PWM | Motor speed, 10-bit PWM at 1.22 kHz |
+| PIC RD0 (pin 19) | Driver DIR | Motor direction |
+| Potentiometer wiper | PIC RA0 / AN0 (pin 2) | Output angle, 0–5 V (outer pins to +5 V and GND) |
+| PIC RC6 / TX (pin 25) | Arduino D8 | PIC → PC, 9600 baud |
+| Arduino D9 | PIC RC7 / RX (pin 26) | PC → PIC, 9600 baud |
+| 12 V supply | Driver VIN | Motor power only, kept separate from the 5 V logic supply |
 
 ## Results
 
@@ -58,6 +69,20 @@ Step response from 0° to 25°, measured on the hardware:
 | ![Bidirectional](images/bidirectional_PID_final.png) | ![Final PID](images/two_stage_PID_final_a.png) |
 
 The full analysis, including model identification, the tuning steps and the effect of the stored integral, is in the [project report](docs/MEE427_PID_Report.pdf).
+
+## System identification
+
+The motor was identified manually from open-loop step tests: alternating ±PWM steps with the encoder logged every 10 ms (`data/open_loop/`). [`analysis/identify_motor.py`](analysis/identify_motor.py) computes the speed from the encoder and fits a first-order model `ω(s)/V(s) = K / (τs + 1)`.
+
+![Open-loop identification](images/motor_identification.png)
+
+| Method | τ (s) |
+|---|---|
+| 63.2 % method, median of 47 steps | 0.061 |
+| Least-squares fit to the average step | 0.063 |
+| Value used in the design model | 0.0596 |
+
+Adding the integrator from speed to angle gives the position model below.
 
 ## Controller
 
@@ -91,7 +116,7 @@ Send over the serial monitor (115200 baud through the Arduino bridge), one per l
 | `STATUS` | Print current state |
 | `F` / `B`, `JOG=200` | Manual jog (only when stopped) |
 
-While running, the PIC prints one CSV row every 50 ms:
+Status messages from the firmware are in Turkish (for example `STOP -> Durduruldu.` means "stopped"). While running, the PIC prints one CSV row every 50 ms:
 
 ```
 time_ms,reference,adc,angle,error,pwm,mode
@@ -103,6 +128,8 @@ time_ms,reference,adc,angle,error,pwm,mode
 ├── firmware/
 │   ├── pic16f877a/      main.c (CCS C, PCM 5.015) + prebuilt main.hex
 │   └── uart_bridge/     Arduino Uno serial bridge (AltSoftSerial)
+├── analysis/
+│   └── identify_motor.py   Motor identification from the open-loop logs (Python)
 ├── matlab/
 │   ├── live_log_plot.m     Paste a serial log from the clipboard → plot + simulate
 │   └── plot_step_tests.m   Plot the P / PI / PID logs against both models
@@ -113,7 +140,7 @@ time_ms,reference,adc,angle,error,pwm,mode
 │   ├── inventor/        Autodesk Inventor parts (.ipt) and assembly (.iam)
 │   └── stl/             Print-ready STL files
 ├── docs/                Project report (PDF)
-└── images/              Photos and test plots
+└── images/              Photos, wiring diagram and plots
 ```
 
 ## How to run
@@ -121,7 +148,14 @@ time_ms,reference,adc,angle,error,pwm,mode
 1. **Firmware:** open `firmware/pic16f877a/main.c` in CCS C (PCM) and build, or flash `main.hex` directly with a PICkit.
 2. **Bridge:** upload `firmware/uart_bridge/uart_bridge.ino` to an Arduino Uno. The [AltSoftSerial](https://github.com/PaulStoffregen/AltSoftSerial) library is required. Connect PIC TX (RC6) to D8 and PIC RX (RC7) to D9.
 3. **Test:** open the serial monitor at 115200 baud, then send `MODE=PID`, `REF=25`, `START`.
-4. **Plots:** run `matlab/plot_step_tests.m` to reproduce the comparison figures from `data/closed_loop/`.
+4. **Plots:** run `matlab/plot_step_tests.m` to reproduce the comparison figures from `data/closed_loop/`, and `python analysis/identify_motor.py` for the identification plot.
+
+## Future work
+
+- **Reset the integrator when the setpoint changes.** The same 5° → 25° move took 1.20 s in one test and 2.35 s in another, because the integral stored during the previous move was different (+37 vs −88 PWM).
+- **Feedforward friction compensation.** Adding about ±39 PWM in the direction of motion would cancel most of the static friction deadzone, so P-only control would no longer stop short of the target.
+- **Use the encoder in the loop.** The motor encoder has much finer resolution than the potentiometer (one ADC count is 0.29°), which would reduce the short correction pulses near the target.
+- **Validate the model on separate data,** with several step sizes and in both directions.
 
 ## CAD parts
 

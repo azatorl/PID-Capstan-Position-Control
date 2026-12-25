@@ -8,7 +8,7 @@
 
 #bit RCSTA_FERR = 0x18.2
 
-// --- KALIBRASYON VE GUVENLIK SABITLERI ---
+// --- CALIBRATION AND SAFETY CONSTANTS ---
 #define ADC_MIN_CAL   557
 #define ADC_MAX_CAL   682
 #define ANGLE_SPAN    36.6
@@ -17,11 +17,11 @@
 #define DEADBAND_DEG  0.5
 #define TS_MS         50
 #define TS_SEC        0.05
-#define T1_PRELOAD    34286   // 20 MHz, 1:8 prescaler -> tam 50 ms
+#define T1_PRELOAD    34286   // 20 MHz, 1:8 prescaler -> exactly 50 ms
 
 #define CMD_BUF_SIZE  24
 
-// --- UART KOMUT TAMPONU ---
+// --- UART COMMAND BUFFER ---
 char cmd_buf[CMD_BUF_SIZE];
 char cmd_work[CMD_BUF_SIZE];
 volatile unsigned int8  cmd_idx = 0;
@@ -30,7 +30,7 @@ volatile unsigned int16 ferr_count = 0;
 
 volatile int1 tick_50ms = 0;
 
-// --- KONTROL DEGISKENLERI ---
+// --- CONTROL VARIABLES ---
 int1           ctrl_active = 0;
 unsigned int8  ctrl_mode   = 0;    // 0: P, 1: PI, 2: PID
 float          ref_angle   = 18.0;
@@ -141,9 +141,9 @@ void reset_controller_states(void)
    prev_angle = adc_to_angle(read_adc_avg());
 }
 
-// Yonlu mekanik limit korumali surus
-// signed_pwm > 0 : ADC artirir (RD0=LOW)
-// signed_pwm < 0 : ADC azaltir (RD0=HIGH)
+// Motor drive with direction-dependent mechanical limit protection
+// signed_pwm > 0 : ADC increases (RD0=LOW)
+// signed_pwm < 0 : ADC decreases (RD0=HIGH)
 signed int16 motor_drive_safe(signed int16 signed_pwm, unsigned int16 adc_now)
 {
    unsigned int16 pwm_mag;
@@ -196,9 +196,9 @@ signed int16 motor_drive_safe(signed int16 signed_pwm, unsigned int16 adc_now)
    return signed_pwm;
 }
 
-// Manuel kisa adim (Sadece kontrol durgunken calisir)
-// dir=1 (F): RD0=HIGH -> ADC/Aci azalir
-// dir=0 (B): RD0=LOW  -> ADC/Aci artar
+// Short manual jog (only works while the controller is stopped)
+// dir=1 (F): RD0=HIGH -> ADC/angle decreases
+// dir=0 (B): RD0=LOW  -> ADC/angle increases
 void manual_jog(int1 dir)
 {
    unsigned int16 adc_now;
@@ -216,7 +216,7 @@ void manual_jog(int1 dir)
    motor_stop();
    delay_ms(60);
 
-   last_dir = 2; // Sonraki kapali cevrimde yon pinini tazele
+   last_dir = 2; // Force a direction pin refresh in the next closed-loop cycle
    adc_now = read_adc_avg();
    ang_now = adc_to_angle(adc_now);
    printf("JOG %c | ADC=%lu | ANG=%.1f\r\n", dir ? 'F' : 'B', adc_now, ang_now);
@@ -251,7 +251,7 @@ void main(void)
    setup_adc(ADC_CLOCK_DIV_32);
    set_adc_channel(0);
    delay_ms(50);
-   read_adc_avg(); // Ilk acilis dummy okuma
+   read_adc_avg(); // Dummy read after power-up
 
    setup_ccp1(CCP_PWM);
    setup_timer_2(T2_DIV_BY_16, 255, 1);
@@ -276,7 +276,7 @@ void main(void)
 
    while(TRUE)
    {
-      // 1) KOMUT ISLEME
+      // 1) COMMAND HANDLING
       if(cmd_ready)
       {
          for(i = 0; i < CMD_BUF_SIZE; i++)
@@ -376,7 +376,7 @@ void main(void)
          }
       }
 
-      // 2) SABIT 50 ms KAPALI CEVRIM P / PI / PID DONGUSU
+      // 2) FIXED 50 ms CLOSED-LOOP P / PI / PID UPDATE
       if(tick_50ms)
       {
          tick_50ms = 0;
@@ -387,7 +387,7 @@ void main(void)
             angle_val = adc_to_angle(adc_val);
             error_val = ref_angle - angle_val;
 
-            // Turev terimi (Olcum uzerinden + alcak geciren filtre)
+            // Derivative term (on measurement + low-pass filter)
             d_raw  = -(angle_val - prev_angle) / TS_SEC;
             d_filt = (0.7 * d_filt) + (0.3 * d_raw);
             prev_angle = angle_val;
@@ -401,7 +401,7 @@ void main(void)
                p_term = kp_gain * error_val;
                u_ctrl = p_term;
 
-               // PI veya PID ise Integral + Anti-Windup
+               // PI or PID: integral with anti-windup clamp
                if(ctrl_mode >= 1)
                {
                   i_term += ki_gain * error_val * TS_SEC;
@@ -410,7 +410,7 @@ void main(void)
                   u_ctrl += i_term;
                }
 
-               // PID ise Filtreli Turev
+               // PID: filtered derivative
                if(ctrl_mode == 2)
                {
                   d_term = kd_gain * d_filt;
@@ -424,7 +424,7 @@ void main(void)
 
             pwm_applied = motor_drive_safe(pwm_cmd, adc_val);
 
-            // Gercek zamanli CSV satiri
+            // Real-time CSV log row
             printf("%Lu,%.1f,%lu,%.1f,%.1f,%ld,",
                    time_ms, ref_angle, adc_val, angle_val, error_val, pwm_applied);
             if(ctrl_mode == 0)      printf("P\r\n");

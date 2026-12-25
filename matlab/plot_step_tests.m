@@ -1,57 +1,57 @@
 clear; clc; close all;
-fprintf('Grafikler hazirlaniyor...\n\n');
+fprintf('Preparing plots...\n\n');
 
-%% 1. DOSYA YOLLARI
-% Veri klasoru: depo icindeki data/closed_loop
-veri_klasoru = fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'closed_loop');
-dosya_P   = fullfile(veri_klasoru, 'P.txt');
-dosya_PI  = fullfile(veri_klasoru, 'PI.txt');
-dosya_PID = fullfile(veri_klasoru, 'PID.txt');
+%% 1. FILE PATHS
+% Data folder: data/closed_loop in this repository
+data_dir = fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'closed_loop');
+file_P   = fullfile(data_dir, 'P.txt');
+file_PI  = fullfile(data_dir, 'PI.txt');
+file_PID = fullfile(data_dir, 'PID.txt');
 
-t_max = 6.0; % Ilk 6 saniyeyi goster
+t_max = 6.0; % Show the first 6 seconds
 
-%% 2. MODEL PARAMETRELERI
-% Q7 ideal modeli: G(s) = 4.13055 / (0.05960*s^2 + s)
+%% 2. MODEL PARAMETERS
+% Ideal Q7 model: G(s) = 4.13055 / (0.05960*s^2 + s)
 model_q7.K   = 4.13055;
 model_q7.tau = 0.05960;
 model_q7.dz  = 0.0;
 model_q7.db  = 0.0;
 
-% Guncel model + olu bolge (statik surtunme PWM=39)
+% Updated model + deadzone (static friction, PWM=39)
 model_upd.K   = 5.216;
 model_upd.tau = 0.0912;
 model_upd.dz  = 39.0;
 model_upd.db  = 0.5;
 
-%% 3. VERILERI OKU VE Q10 GRAFIKLERINI CIZ (P, PI, PID)
-dP   = analyze_and_plot(dosya_P,   'P',   12.0, 0.0, 0.0, t_max, model_q7, model_upd);
-dPI  = analyze_and_plot(dosya_PI,  'PI',  12.0, 4.0, 0.0, t_max, model_q7, model_upd);
-dPID = analyze_and_plot(dosya_PID, 'PID', 16.0, 4.0, 0.8, t_max, model_q7, model_upd);
+%% 3. READ THE LOGS AND PLOT EACH TEST (P, PI, PID)
+dP   = analyze_and_plot(file_P,   'P',   12.0, 0.0, 0.0, t_max, model_q7, model_upd);
+dPI  = analyze_and_plot(file_PI,  'PI',  12.0, 4.0, 0.0, t_max, model_q7, model_upd);
+dPID = analyze_and_plot(file_PID, 'PID', 16.0, 4.0, 0.8, t_max, model_q7, model_upd);
 
-%% 4. Q11 BIRLESIK KARSILASTIRMA GRAFIGI (P vs PI vs PID)
+%% 4. COMBINED COMPARISON PLOT (P vs PI vs PID)
 if ~isempty(dP) && ~isempty(dPI) && ~isempty(dPID)
-    figure('Name', 'Q11: P - PI - PID Karsilastirma', 'Color', 'w', 'Position', [150 60 950 720]);
+    figure('Name', 'P - PI - PID comparison', 'Color', 'w', 'Position', [150 60 950 720]);
 
-    % Panel 1: Aci
+    % Panel 1: angle
     subplot(3,1,1);
     plot(dP.t,   dP.y,   'r--', 'LineWidth', 1.8); hold on;
     plot(dPI.t,  dPI.y,  'g-.', 'LineWidth', 1.8);
     plot(dPID.t, dPID.y, 'b-',  'LineWidth', 2.0);
     yline(25.0, 'k:', 'LineWidth', 1.3);
     grid on;
-    ylabel('\theta_{out} (derece)');
-    title('Q11: Gercek Sistemde P -> PI -> PID Tuning Karsilastirmasi (Ref = 25.0°)');
-    legend('P (Kp=12)', 'PI (Kp=12, Ki=4)', 'PID (Kp=16, Ki=4, Kd=0.8)', 'Referans (25°)', ...
+    ylabel('\theta_{out} (deg)');
+    title('Real system: P -> PI -> PID tuning comparison (Ref = 25.0°)');
+    legend('P (Kp=12)', 'PI (Kp=12, Ki=4)', 'PID (Kp=16, Ki=4, Kd=0.8)', 'Reference (25°)', ...
            'Location', 'southeast');
 
-    % Panel 2: Hata
+    % Panel 2: error
     subplot(3,1,2);
     plot(dP.t,   dP.e,   'r--', 'LineWidth', 1.6); hold on;
     plot(dPI.t,  dPI.e,  'g-.', 'LineWidth', 1.6);
     plot(dPID.t, dPID.e, 'b-',  'LineWidth', 1.8);
     yline(0, 'k:', 'LineWidth', 1.0);
     grid on;
-    ylabel('Hata e(t) (derece)');
+    ylabel('Error e(t) (deg)');
 
     % Panel 3: PWM
     subplot(3,1,3);
@@ -60,25 +60,25 @@ if ~isempty(dP) && ~isempty(dPI) && ~isempty(dPID)
     plot(dPID.t, dPID.u, 'b-',  'LineWidth', 1.7);
     yline(39, 'k--', 'LineWidth', 1.0);
     grid on;
-    xlabel('Zaman (s)');
+    xlabel('Time (s)');
     ylabel('PWM (0-1023)');
-    legend('P PWM', 'PI PWM', 'PID PWM', 'Statik Surtunme Esigi (~PWM 39)', 'Location', 'northeast');
+    legend('P PWM', 'PI PWM', 'PID PWM', 'Static friction threshold (~PWM 39)', 'Location', 'northeast');
 end
 
 drawnow;
-fprintf('Islem tamamlandi.\n');
+fprintf('Done.\n');
 
-%% --- YARDIMCI FONKSIYONLAR ---
+%% --- HELPER FUNCTIONS ---
 function out = analyze_and_plot(filename, mode, Kp, Ki, Kd, t_max, m_q7, m_upd)
     out = [];
     if ~isfile(filename)
-        fprintf('HATA: Dosya bulunamadi -> %s\n', filename);
+        fprintf('ERROR: file not found -> %s\n', filename);
         return;
     end
 
     fid = fopen(filename, 'r');
     if fid == -1
-        fprintf('HATA: Dosya acilamadi -> %s\n', filename);
+        fprintf('ERROR: could not open file -> %s\n', filename);
         return;
     end
 
@@ -105,7 +105,7 @@ function out = analyze_and_plot(filename, mode, Kp, Ki, Kd, t_max, m_q7, m_upd)
     fclose(fid);
 
     if isempty(data)
-        fprintf('HATA: Veri okunamadi -> %s\n', filename);
+        fprintf('ERROR: no data read -> %s\n', filename);
         return;
     end
 
@@ -134,9 +134,9 @@ function out = analyze_and_plot(filename, mode, Kp, Ki, Kd, t_max, m_q7, m_upd)
     rmse_upd = sqrt(mean((y_upd - y_r).^2));
 
     fprintf('=== %s (Kp=%.1f, Ki=%.1f, Kd=%.2f) ===\n', mode, Kp, Ki, Kd);
-    fprintf('  Gercek -> y_ss=%.2f deg | e_ss=%.2f deg | OS=%.1f%% | MaxPWM=%.0f\n', ...
+    fprintf('  Real   -> y_ss=%.2f deg | e_ss=%.2f deg | OS=%.1f%% | MaxPWM=%.0f\n', ...
             y_ss, e_ss, os_pct, max(abs(u_r)));
-    fprintf('  Uyum   -> Q7 RMSE=%.2f deg | Guncel+OluBolge RMSE=%.2f deg\n\n', ...
+    fprintf('  Fit    -> Q7 RMSE=%.2f deg | Updated+deadzone RMSE=%.2f deg\n\n', ...
             rmse_q7, rmse_upd);
 
     figure('Name', ['Q10 Test: ' mode], 'Color', 'w', 'Position', [100 100 950 600]);
@@ -147,13 +147,13 @@ function out = analyze_and_plot(filename, mode, Kp, Ki, Kd, t_max, m_q7, m_upd)
     plot(t, y_q7,  'r--', 'LineWidth', 1.7);
     plot(t, y_upd, 'm:',  'LineWidth', 2.0);
     grid on;
-    ylabel('\theta_{out} (derece)');
-    title(sprintf('%s Kontrolcu (Kp=%.1f, Ki=%.1f, Kd=%.2f)', mode, Kp, Ki, Kd));
+    ylabel('\theta_{out} (deg)');
+    title(sprintf('%s controller (Kp=%.1f, Ki=%.1f, Kd=%.2f)', mode, Kp, Ki, Kd));
     ylim([-2, max(33, max(y_q7) + 2)]);
-    legend('Hedef (Step)', ...
-           'Gercek sistem (PIC + Pot)', ...
-           'Q8 simulasyonu (Q7 modeli)', ...
-           'Guncel model + olu bolge (PWM=39)', ...
+    legend('Target (step)', ...
+           'Real system (PIC + pot)', ...
+           'Simulation (ideal Q7 model)', ...
+           'Updated model + deadzone (PWM=39)', ...
            'Location', 'southeast');
 
     subplot(3,1,3);
@@ -161,9 +161,9 @@ function out = analyze_and_plot(filename, mode, Kp, Ki, Kd, t_max, m_q7, m_upd)
     plot(t, u_q7, 'r--', 'LineWidth', 1.4);
     yline(0, 'k-', 'LineWidth', 0.8);
     grid on;
-    xlabel('Zaman (s)  [t = 0: step]');
+    xlabel('Time (s)  [t = 0: step]');
     ylabel('PWM (0-1023)');
-    legend('Gercek PWM', 'Simulasyon PWM (Q7)', 'Location', 'northeast');
+    legend('Real PWM', 'Simulated PWM (Q7)', 'Location', 'northeast');
 end
 
 function [y_out, u_out] = sim_closed_loop(t_eval, ref, y0, Kp, Ki, Kd, mode, m)
