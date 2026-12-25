@@ -50,7 +50,9 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
 
 ## Results
 
-![Measured step response](images/step_response_comparison.png)
+![Animation of the measured step responses](images/step_response_animation.gif)
+
+*Animation drawn from the real hardware logs (no simulation). An MP4 version is in [`images/step_response_animation.mp4`](images/step_response_animation.mp4).*
 
 Step response from 0° to 25°, measured on the hardware:
 
@@ -62,6 +64,8 @@ Step response from 0° to 25°, measured on the hardware:
 
 - **P control** stops about 3.9° short: near the target the command becomes too small to overcome static friction (deadzone ≈ ±39 PWM).
 - **Adding integral action** removes this error.
+![Measured angle and PWM](images/step_response_comparison.png)
+
 - **After real-time tuning**, the final gains **Kp = 34, Ki = 8, Kd = 1.2** move the arm from 5° to 25° in **1.20 s** with 0.4 % overshoot.
 
 | Final PID, both directions | Final PID, two-stage test |
@@ -129,7 +133,8 @@ time_ms,reference,adc,angle,error,pwm,mode
 │   ├── pic16f877a/      main.c (CCS C, PCM 5.015) + prebuilt main.hex
 │   └── uart_bridge/     Arduino Uno serial bridge (AltSoftSerial)
 ├── analysis/
-│   └── identify_motor.py   Motor identification from the open-loop logs (Python)
+│   ├── identify_motor.py        Motor identification from the open-loop logs (Python)
+│   └── make_step_animation.py   Builds the step-response animation from the logs
 ├── matlab/
 │   ├── live_log_plot.m     Paste a serial log from the clipboard → plot + simulate
 │   └── plot_step_tests.m   Plot the P / PI / PID logs against both models
