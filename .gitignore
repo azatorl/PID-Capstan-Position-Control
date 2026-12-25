@@ -27,3 +27,6 @@ desktop.ini
 
 # Compiled renderer
 analysis/render_capstan
+
+# Python
+__pycache__/
