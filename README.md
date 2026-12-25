@@ -8,6 +8,10 @@ Closed-loop angle control of a 3D-printed **capstan drive** using a **PIC16F877A
   <img src="images/capstan_drive.jpg" alt="3D-printed capstan drive with the gearmotor and potentiometer" width="520">
 </p>
 
+![3D model of the capstan drive following a measured PID step](images/capstan_3d_animation.gif)
+
+*The CAD assembly rendered in 3D. The drum follows the angle logged on the real hardware (PID, 0° → 25°), and the drive shaft turns about 6× faster the other way. The cable is not part of the CAD model.*
+
 ## Highlights
 
 - **Custom 3D-printed capstan drive** designed in Autodesk Inventor (STL files included)
@@ -134,7 +138,9 @@ time_ms,reference,adc,angle,error,pwm,mode
 │   └── uart_bridge/     Arduino Uno serial bridge (AltSoftSerial)
 ├── analysis/
 │   ├── identify_motor.py        Motor identification from the open-loop logs (Python)
-│   └── make_step_animation.py   Builds the step-response animation from the logs
+│   ├── make_step_animation.py   Builds the step-response animation from the logs
+│   ├── make_3d_animation.py     Renders the CAD assembly moving with a measured log
+│   └── render_capstan.c         Small software renderer used by make_3d_animation.py
 ├── matlab/
 │   ├── live_log_plot.m     Paste a serial log from the clipboard → plot + simulate
 │   └── plot_step_tests.m   Plot the P / PI / PID logs against both models

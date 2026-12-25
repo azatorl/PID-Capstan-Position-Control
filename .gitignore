@@ -24,3 +24,6 @@ log_*.txt
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Compiled renderer
+analysis/render_capstan
